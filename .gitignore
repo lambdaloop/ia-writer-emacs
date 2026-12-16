@@ -1,0 +1,4 @@
+*.elc
+__pycache__/
+initial-plan.md
+writer-features.html
