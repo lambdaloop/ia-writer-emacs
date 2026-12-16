@@ -8,7 +8,7 @@ Keep your hands on the keys and your mind in the text. This buffer is Org: the s
 ** TODO Find the opening line
 SCHEDULED: <2026-12-18 Fri>
 
-The first sentence carries the whole piece. Write ten of them, keep one, and move on before you start polishing. Focus mode (=C-c w f=) dims everything except the sentence or paragraph you are working on.
+The first sentence carries the whole piece. Write ten of them, keep one, and move on before you start polishing. Focus mode (=C-c w f=) dims everything except the sentence, paragraph or section you are working on. A section is this heading and everything under it.
 
 ** Try the style check
 

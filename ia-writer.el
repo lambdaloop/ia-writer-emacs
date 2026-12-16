@@ -1,8 +1,27 @@
 ;;; ia-writer.el --- Calm, focused writing for Markdown and Org  -*- lexical-binding: t; -*-
 
-;; Version: 0.2
+;; Copyright (C) 2026 Lili Karashchuk
+
+;; Author: Lili Karashchuk
+;; URL: https://github.com/lambdaloop/ia-writer-emacs
+;; Version: 0.3
 ;; Package-Requires: ((emacs "30.1"))
 ;; Keywords: wp, convenience
+
+;; This file is not part of GNU Emacs.
+
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
 
@@ -11,7 +30,8 @@
 ;;
 ;; - one centred column of text (`ia-writer-line-length' characters)
 ;; - markup that stays visible but is dimmed; headings at text size
-;; - focus mode: dim everything but the current sentence or paragraph
+;; - focus mode: dim everything but the current sentence, paragraph
+;;   or heading section
 ;; - typewriter scrolling
 ;; - style check: strike through fillers, redundancies and clichés
 ;; - parts-of-speech colouring (spaCy via ia-pos.py, or word lists)
@@ -31,7 +51,8 @@
 ;; Commands live in `ia-writer-command-map', bound to
 ;; `ia-writer-keymap-prefix' (default C-c w) inside writer buffers:
 ;;
-;;   f  focus: off -> sentence -> paragraph    t  typewriter scrolling
+;;   f  focus: off -> sentence -> paragraph -> section
+;;   F  choose a focus scope                   t  typewriter scrolling
 ;;   s  style check                            n/N next/prev style issue
 ;;   h  parts-of-speech colours                H  choose POS classes
 ;;   c  detailed stats (incl. reading time)    g  word goal
@@ -673,7 +694,14 @@ and again once the display has caught up."
 
 ;;;; Focus mode and typewriter
 
-(defvar-local ia-writer-focus nil "Focus scope: nil, `sentence' or `paragraph'.")
+(defcustom ia-writer-focus-scopes '(sentence paragraph section)
+  "Focus scopes that `ia-writer-focus-cycle' steps through, after off.
+`section' is the current heading and everything under it, up to the
+next heading of the same or a higher level (Org stars or Markdown #s)."
+  :type '(repeat (choice (const sentence) (const paragraph) (const section))))
+
+(defvar-local ia-writer-focus nil
+  "Focus scope: nil, `sentence', `paragraph' or `section'.")
 (defvar-local ia-writer--focus-ovs nil)
 (defvar-local ia-writer--focus-paused nil)
 (declare-function org-element-at-point "org-element")
@@ -732,13 +760,55 @@ and again once the display has caught up."
                 end pos))))
     (cons beg end)))
 
+(declare-function markdown-code-block-at-pos "markdown-mode")
+
+(defun ia-writer--heading-level ()
+  "Level of the heading on the current line (stars or #s), or nil."
+  (save-excursion
+    (forward-line 0)
+    (if (derived-mode-p 'org-mode)
+        (and (looking-at "\\(\\*+\\)[ \t]")
+             (- (match-end 1) (match-beginning 1)))
+      (and (looking-at "\\(#+\\)\\(?:[ \t]\\|$\\)")
+           (not (and (fboundp 'markdown-code-block-at-pos)
+                     (markdown-code-block-at-pos (point))))
+           (- (match-end 1) (match-beginning 1))))))
+
+(defun ia-writer--section-bounds ()
+  "Bounds (BEG . END) of the section at point.
+The section starts at the nearest heading at or above point and ends
+before the next heading of the same or a higher level, so it includes
+subheadings.  Text before the first heading is its own section."
+  (save-excursion
+    (let ((pos (point))
+          (re (if (derived-mode-p 'org-mode) "^\\*+[ \t]" "^#+"))
+          level beg end)
+      (forward-line 0)
+      (unless (setq level (ia-writer--heading-level))
+        (while (and (re-search-backward re nil t)
+                    (not (setq level (ia-writer--heading-level))))))
+      (setq beg (if level (line-beginning-position) (point-min)))
+      (goto-char beg)
+      (forward-line 1)
+      (setq end (point-max))
+      (catch 'done
+        (while (re-search-forward re nil t)
+          (let ((l (ia-writer--heading-level)))
+            (when (and l (or (null level) (<= l level)))
+              (setq end (line-beginning-position))
+              (throw 'done nil)))))
+      (goto-char end)
+      (skip-chars-backward " \t\n" beg)
+      (cons (min beg pos) (max (point) pos)))))
+
 (defun ia-writer--focus-update ()
   "Move the dimming overlays around the current focus unit."
   (if (not ia-writer-focus)
       (mapc #'delete-overlay ia-writer--focus-ovs)
-    (let ((b (if (eq ia-writer-focus 'sentence)
-                 (ia-writer--sentence-bounds)
-               (ia-writer--paragraph-bounds))))
+    (let ((b (pcase ia-writer-focus
+               ('sentence (ia-writer--sentence-bounds))
+               ('section (ia-writer--section-bounds))
+               (_ (ia-writer--paragraph-bounds)))))
       (unless (and ia-writer--focus-ovs (overlay-buffer (car ia-writer--focus-ovs)))
         (setq ia-writer--focus-ovs (list (make-overlay 1 1) (make-overlay 1 1)))
         (dolist (o ia-writer--focus-ovs)
@@ -747,11 +817,13 @@ and again once the display has caught up."
       (move-overlay (car ia-writer--focus-ovs) (point-min) (car b))
       (move-overlay (cadr ia-writer--focus-ovs) (cdr b) (point-max)))))
 
-(defun ia-writer-focus-cycle ()
-  "Cycle focus: off -> sentence -> paragraph -> off."
-  (interactive)
-  (setq ia-writer-focus (pcase ia-writer-focus
-                          ('nil 'sentence) ('sentence 'paragraph) (_ nil)))
+(defun ia-writer-focus-set (scope)
+  "Set the focus SCOPE: nil (off), `sentence', `paragraph' or `section'.
+Interactively, choose it from a list."
+  (interactive
+   (list (intern (completing-read
+                  "Focus: " '("off" "sentence" "paragraph" "section") nil t))))
+  (setq ia-writer-focus (if (eq scope 'off) nil scope))
   ;; Pause spell checking while focusing (like the original Focus Mode).
   (if ia-writer-focus
       (dolist (m ia-writer-focus-pause-modes)
@@ -762,6 +834,14 @@ and again once the display has caught up."
     (setq ia-writer--focus-paused nil))
   (ia-writer--focus-update)
   (message "Focus: %s" (or ia-writer-focus "off")))
+
+(defun ia-writer-focus-cycle ()
+  "Cycle focus: off, then each of `ia-writer-focus-scopes', then off."
+  (interactive)
+  (ia-writer-focus-set
+   (if ia-writer-focus
+       (cadr (memq ia-writer-focus ia-writer-focus-scopes))
+     (car ia-writer-focus-scopes))))
 
 (defvar-local ia-writer--tw-last nil)
 
@@ -1330,6 +1410,7 @@ Anything else falls through to the normal RET binding."
 (defvar-keymap ia-writer-command-map
   :doc "Writer commands."
   "f" #'ia-writer-focus-cycle
+  "F" #'ia-writer-focus-set
   "t" #'ia-writer-typewriter-mode
   "s" #'ia-writer-style-check-mode
   "n" #'ia-writer-style-next

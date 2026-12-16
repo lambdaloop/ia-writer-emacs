@@ -5,7 +5,7 @@ A calm, focused Emacs minor mode for writing prose in Markdown and Org.
 
 ![ia-writer-mode in a Markdown buffer, with style check on](screenshots/markdown.png)
 
-![ia-writer-mode in an Org buffer, with paragraph focus on](screenshots/org.png)
+![ia-writer-mode in an Org buffer, with section focus on the "Plan" heading](screenshots/org.png)
 
 
 Features
@@ -23,8 +23,12 @@ Features
    out a little to the left of the text (`ia-writer-heading-outdent`), while
    paragraphs, list items and quotes start flush at the margin, wrapped lines
    included. Completed tasks fade.
- - **Focus** (`C-c w f`) cycles off → sentence → paragraph and dims
-   everything else. Spell checking pauses while it's on.
+ - **Focus** (`C-c w f`) cycles off → sentence → paragraph → section and
+   dims everything else. A section is the current heading and all the text
+   under it, subheadings included, up to the next heading of the same or a
+   higher level (`**` in Org, `##` in Markdown, at any depth). `C-c w F`
+   picks a scope directly, and `ia-writer-focus-scopes` sets what `C-c w f`
+   cycles through. Spell checking pauses while focus is on.
  - **Typewriter scrolling** (`C-c w t`) keeps the cursor line centred.
  - **Style check** (`C-c w s`) strikes through fillers, redundancies and
    clichés. `C-c w n` / `C-c w N` select the next or previous hit so `C-w`
@@ -141,6 +145,7 @@ Options
 | `ia-writer-flat-headings` | t | headings at text size, default colour |
 | `ia-writer-mode-line` / `ia-writer-fade-mode-line` | t / t | minimal mode line, fading |
 | `ia-writer-disable-modes` | line numbers, hl-line, org-indent | turned off in writer buffers |
+| `ia-writer-focus-scopes` | sentence, paragraph, section | what `C-c w f` cycles through |
 | `ia-writer-focus-pause-modes` | flyspell, spell-fu, jinx | paused during focus |
 | `ia-writer-smart-return` | t | list-continuing RET |
 | `ia-writer-style-custom-patterns` / `-exceptions` | nil | your own style rules |
@@ -171,3 +176,10 @@ The centring and width commands are modelled on rnkn's
 mode with local effects) follows
 [Writeroom Mode](https://github.com/joostkremers/writeroom-mode). If you only
 want a centred column, Olivetti is smaller and does that beautifully.
+
+
+License
+-------
+
+ia-writer-mode is free software, released under the
+[GNU General Public License v3](LICENSE) or later.

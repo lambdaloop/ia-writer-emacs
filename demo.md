@@ -4,7 +4,7 @@ Keep your hands on the keys and your mind in the text. This buffer is Markdown: 
 
 ## Keys (under C-c w)
 
-- `C-c w f` cycles focus: off → sentence → paragraph
+- `C-c w f` cycles focus: off → sentence → paragraph → section (this heading and everything under it)
 - `C-c w t` typewriter scrolling (cursor line stays centred)
 - `C-c w s` style check, then `C-c w n` / `C-c w N` to select the next / previous hit
 - `C-c w h` parts of speech, `C-c w H` to choose which ones
