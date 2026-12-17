@@ -520,7 +520,11 @@ Guarded against re-entry: changing margins can itself change window sizes."
   "Balance margins in all visible windows showing the current buffer."
   (unless ia-writer--updating
     (let ((ia-writer--updating t))
-      (mapc #'ia-writer--set-window (get-buffer-window-list nil nil t)))))
+      ;; `ia-writer--set-window' is a no-op while `ia-writer--updating'
+      ;; is bound, so set the margins directly.
+      (dolist (win (get-buffer-window-list nil nil t))
+        (unless (window-minibuffer-p win)
+          (ia-writer--set-margins win))))))
 
 (defun ia-writer--update-window (win)
   "Update or reset the margins of WIN (callers handle re-entry)."
